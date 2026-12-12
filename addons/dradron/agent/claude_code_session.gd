@@ -17,6 +17,8 @@ const ToolGroup = preload("../tools/tool_group.gd")
 const JsonConvert = preload("../tools/json_convert.gd")
 const SERVER_NAME := "dradron"
 const WEB_TOOLS := ["WebSearch", "WebFetch"]
+## Claude Code's own connection to the Claude in Chrome extension (--chrome, "Browser control").
+const CHROME_SERVER := "claude-in-chrome"
 const STARTUP_TIMEOUT_MS := 60000
 
 var session_id := ""
@@ -240,7 +242,50 @@ static func process_name(pid: int) -> String:
 
 ## The start options a running process cannot change.
 static func launch_key(opts: Dictionary) -> String:
-	return "%s|%s|%s" % [opts.get("model", ""), opts.get("effort", ""), bool(opts.get("web", false))]
+	return "%s|%s|%s|%s" % [opts.get("model", ""), opts.get("effort", ""), bool(opts.get("web", false)), bool(opts.get("browser", false))]
+
+
+## Claude Code's command line. Only Claude Code's web tools (when web access is on) and its
+## Claude in Chrome tools (when browser control is on) are enabled; everything else goes
+## through Dradron's own tools.
+static func cli_args(opts: Dictionary, mcp_config_path: String, sp_path: String, resume_id: String = "") -> Array:
+	var builtin: Array = WEB_TOOLS.duplicate() if bool(opts.get("web", false)) else []
+	var allowed: Array = ["mcp__" + SERVER_NAME] + builtin
+	var browser := bool(opts.get("browser", false))
+	if browser:
+		allowed.append("mcp__" + CHROME_SERVER)
+	var args: Array = [
+		"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+		"--include-partial-messages", "--tools=" + ",".join(builtin), "--setting-sources=", "--strict-mcp-config",
+		"--mcp-config", mcp_config_path, "--allowedTools", ",".join(allowed),
+		"--permission-prompts", "none", "--system-prompt-file", sp_path,
+	]
+	if browser:
+		args.append("--chrome")
+	var model := str(opts.get("model", ""))
+	if model != "":
+		args += ["--model", model]
+	var effort := str(opts.get("effort", ""))
+	if effort != "" and effort != "default":
+		args += ["--effort", effort]
+	if resume_id != "":
+		args += ["--resume", resume_id]
+	return args
+
+
+## Tools that run inside Claude Code rather than in Dradron: shown as cards from the stream.
+static func is_builtin_tool(tool_name: String) -> bool:
+	return tool_name in WEB_TOOLS or tool_name.begins_with("chrome_")
+
+
+## Card name for a tool from Claude Code's stream: Dradron's own lose their MCP prefix, and
+## "mcp__claude-in-chrome__navigate" becomes "chrome_navigate".
+static func display_tool_name(raw: String) -> String:
+	if raw.begins_with("mcp__%s__" % SERVER_NAME):
+		return raw.trim_prefix("mcp__%s__" % SERVER_NAME)
+	if raw.begins_with("mcp__%s__" % CHROME_SERVER):
+		return "chrome_" + raw.trim_prefix("mcp__%s__" % CHROME_SERVER)
+	return raw
 
 
 func _start(opts: Dictionary) -> String:
@@ -269,24 +314,7 @@ func _start(opts: Dictionary) -> String:
 		"headers": {"Authorization": "Bearer " + str(opts.token), "X-Dradron-Source": "claude_code"},
 	}}}))
 	f.close()
-	# Only Claude Code's web tools are enabled (when web access is on); everything else goes
-	# through Dradron's own tools.
-	var builtin: Array = WEB_TOOLS.duplicate() if bool(opts.get("web", false)) else []
-	var args: Array = [
-		"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-		"--include-partial-messages", "--tools=" + ",".join(builtin), "--setting-sources=", "--strict-mcp-config",
-		"--mcp-config", _mcp_config_path, "--allowedTools", ",".join(["mcp__" + SERVER_NAME] + builtin),
-		"--permission-prompts", "none", "--system-prompt-file", sp_path,
-	]
-	var model := str(opts.get("model", ""))
-	if model != "":
-		args += ["--model", model]
-	var effort := str(opts.get("effort", ""))
-	if effort != "" and effort != "default":
-		args += ["--effort", effort]
-	if session_id != "":
-		args += ["--resume", session_id]
-	var cmd := _command(exe, args)
+	var cmd := _command(exe, cli_args(opts, _mcp_config_path, sp_path, session_id))
 	# Tool calls may wait for the user to click Approve in the dock; give them up to 10 minutes
 	# instead of Claude Code's shorter default MCP timeout. Child processes inherit this.
 	OS.set_environment("MCP_TOOL_TIMEOUT", "600000")
@@ -410,7 +438,7 @@ func _handle_line(line: String, state: Dictionary) -> void:
 						"thinking", "redacted_thinking":
 							stream_event.emit({"type": "thinking"})
 						"tool_use":
-							var tname := str(block.get("name", "")).trim_prefix("mcp__%s__" % SERVER_NAME)
+							var tname := display_tool_name(str(block.get("name", "")))
 							state.blocks[int(e.get("index", 0))] = {"id": str(block.get("id", "")), "name": tname, "json": ""}
 							stream_event.emit({"type": "tool_use", "id": str(block.get("id", "")), "name": tname})
 				"message_delta":
@@ -419,7 +447,7 @@ func _handle_line(line: String, state: Dictionary) -> void:
 						stream_event.emit({"type": "tokens", "output": int(u.output_tokens)})
 				"content_block_stop":
 					var done: Variant = state.blocks.get(int(e.get("index", 0)))
-					if done != null and done.name in WEB_TOOLS:
+					if done != null and is_builtin_tool(done.name):
 						var parsed: Variant = JSON.parse_string(done.json) if done.json != "" else {}
 						stream_event.emit({"type": "builtin_tool", "id": done.id, "name": done.name, "input": parsed if typeof(parsed) == TYPE_DICTIONARY else {}})
 					state.blocks.erase(int(e.get("index", 0)))

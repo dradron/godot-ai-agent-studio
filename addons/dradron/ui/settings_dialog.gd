@@ -61,6 +61,7 @@ var _font_size: SpinBox
 var _syncing := false
 var _allow_push: CheckBox
 var _web: CheckBox
+var _browser: CheckBox
 var _editor_context: CheckBox
 var _continue_after_limit: CheckBox
 var _max_iter: SpinBox
@@ -240,6 +241,10 @@ func _build() -> void:
 	_web.text = "Let Dradron search the web and read pages"
 	_row(perm_grid, "Web access", _web)
 	_web.toggled.connect(func(_on: bool) -> void: _sync_allow_all())
+	_browser = CheckBox.new()
+	_browser.text = "Let Dradron open Chrome profiles and browse with the Claude in Chrome extension"
+	_browser.tooltip_text = "Claude subscription mode only. Starts Claude Code with --chrome, so the agent can open a Chrome profile and click, type and read pages in it, signed in as you. Install the Claude in Chrome extension in each profile you want it to use. Browser actions do not ask for approval in the dock and cannot be undone with Ctrl+Z."
+	_row(perm_grid, "Browser control", _browser)
 	_allow_push = CheckBox.new()
 	_allow_push.text = "Let Dradron push commits to GitHub (still asks first)"
 	_row(perm_grid, "Allow git push", _allow_push)
@@ -388,6 +393,7 @@ func _load_global() -> void:
 	_auto_dangerous.button_pressed = bool(Settings.get_value("auto_approve_dangerous"))
 	_style.select(maxi(0, Settings.RESPONSE_STYLES.find(str(Settings.get_value("response_style")))))
 	_web.button_pressed = bool(Settings.get_value("web_access"))
+	_browser.button_pressed = bool(Settings.get_value("browser_control"))
 	_editor_context.button_pressed = bool(Settings.get_value("agent/editor_context"))
 	_continue_after_limit.button_pressed = bool(Settings.get_value("agent/continue_after_limit"))
 	_allow_push.button_pressed = bool(Settings.get_value("git/allow_push"))
@@ -478,6 +484,7 @@ func _save() -> void:
 	Settings.set_value("auto_approve_dangerous", _auto_dangerous.button_pressed)
 	Settings.set_value("response_style", Settings.RESPONSE_STYLES[_style.selected])
 	Settings.set_value("web_access", _web.button_pressed)
+	Settings.set_value("browser_control", _browser.button_pressed)
 	Settings.set_value("agent/editor_context", _editor_context.button_pressed)
 	Settings.set_value("agent/continue_after_limit", _continue_after_limit.button_pressed)
 	Settings.set_value("git/allow_push", _allow_push.button_pressed)

@@ -43,6 +43,9 @@ const DEFAULTS := {
 	"agent/continue_after_limit": true,
 	"tools/groups": {},
 	"web_access": true,
+	## Claude subscription mode: start Claude Code with --chrome so the agent can use the
+	## Claude in Chrome extension, and offer open_chrome / list_chrome_profiles.
+	"browser_control": false,
 	"max_iterations": 25,
 	"tool_result_limit_kb": 20,
 	## Speech recognition language for voice input, e.g. "en-US" or "fil-PH"; "" = the browser's.

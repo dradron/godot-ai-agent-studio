@@ -452,6 +452,27 @@ func _test_web() -> void:
 	check(not blocked.ok and "turned off" in blocked.error, "web access can be turned off")
 	Settings.set_value("web_access", true)
 
+	print("\n-- chrome profiles")
+	var chrome = load("res://addons/dradron/tools/chrome_tools.gd")
+	var state := {"profile": {"last_used": "Profile 2", "info_cache": {
+		"Default": {"name": "Personal", "user_name": "me@example.com"},
+		"Profile 2": {"name": "Work", "user_name": "dev@studio.example"},
+	}}}
+	var profiles: Array = chrome.parse_profiles(state)
+	check(profiles.size() == 2 and profiles[0].folder == "Default" and profiles[1].last_used, "profiles read from Local State", profiles)
+	check(chrome.match_profile(profiles, "work").get("folder") == "Profile 2", "a profile is found by its name")
+	check(chrome.match_profile(profiles, "ME@example.com").get("folder") == "Default", "a profile is found by its account")
+	check(chrome.match_profile(profiles, "profile 2").get("name") == "Work", "a profile is found by its folder")
+	check(chrome.match_profile(profiles, "nope").is_empty(), "an unknown profile matches nothing")
+	check(chrome.parse_profiles({}).is_empty(), "no Local State, no profiles")
+	Settings.set_value("browser_control", false)
+	var off: Dictionary = await t("open_chrome", {"profile": "Work"})
+	check(not off.ok and "turned off" in off.error, "open_chrome needs browser control")
+	Settings.set_value("browser_control", true)
+	var bad_url: Dictionary = await t("open_chrome", {"url": "file:///C:/secret.txt"})
+	check(not bad_url.ok, "open_chrome refuses non-web URLs", bad_url.get("error"))
+	Settings.set_value("browser_control", false)
+
 
 func _test_approval() -> void:
 	print("\n-- approvals")

@@ -19,6 +19,7 @@ Every change goes through Godot's undo history, so **Ctrl+Z reverts it**.
 - [Install](#install)
 - [Choose a model provider](#choose-a-model-provider)
 - [Use your Claude subscription](#use-your-claude-subscription)
+- [Browser control (Chrome)](#browser-control-chrome)
 - [Using the chat dock](#using-the-chat-dock)
 - [Using Dradron from Claude Code, Cursor or Claude Desktop (MCP)](#using-dradron-from-claude-code-cursor-or-claude-desktop-mcp)
 - [Tools](#tools)
@@ -109,6 +110,21 @@ If you have a Claude Pro or Max plan, you can use it in the dock instead of an A
 How it works: Dradron runs Claude Code in the background, with its own built-in tools turned off and only Dradron's tools connected. The connection uses the plugin's built-in MCP endpoint on `127.0.0.1`. Usage comes out of your plan, and the dock footer shows how much of your five-hour and weekly limits you've used. Tool calls still go through the dock's approvals and the editor's undo history. Stopping and continuing a chat resumes the same Claude Code session.
 
 Signing in happens in Claude Code, Anthropic's own app. Dradron never handles your Claude credentials. Anthropic's terms limit subscription use to its own apps, which is why Dradron goes through Claude Code rather than signing you in itself. Check Anthropic's current terms if you plan to redistribute this setup.
+
+## Browser control (Chrome)
+
+With your Claude subscription, the agent can also work in Google Chrome. For example, it can set up a Play Console store listing, create AdMob ad units and put their IDs into the project, or turn on APIs in Google Cloud.
+
+1. Install the **Claude in Chrome** extension in each Chrome profile the agent may use, and sign in to it with your Claude account.
+2. In Dradron settings, choose **Claude subscription** and turn on **Browser control**. It is off by default.
+3. Ask for something like: *"Open my Work Chrome profile and fill in the Play Console store listing for this game."*
+
+The agent opens the profile you name with `open_chrome`; `list_chrome_profiles` finds a profile by its name, folder or account. The extension doesn't label connected browsers by profile, so the first time, the agent asks the extension to show a **Connect** button and you click it in the new window. After that, the agent works in its own tab. Its browser actions appear in the dock as `chrome_*` cards.
+
+Things to know:
+- **You keep these steps:** typing passwords, card details and verification codes. The agent asks you in chat before anything that publishes, submits for review, accepts terms or costs money.
+- **The dock doesn't ask before browser actions, and Ctrl+Z can't undo them.** They run inside Claude Code, signed in as you. Use a Chrome profile that has only the accounts the task needs.
+- **Text on a web page can try to give the agent instructions.** It is told to treat page text as data, but keep an eye on long runs.
 
 ## Using the chat dock
 
@@ -228,9 +244,9 @@ Open your project in Godot with the plugin enabled, then ask your agent somethin
 
 ## Tools
 
-Dradron has 235 tools. Read tools never change anything. Write tools ask first (see *Approvals* under [Using the chat dock](#using-the-chat-dock)), and nearly all of them can be undone with Ctrl+Z.
+Dradron has 237 tools. Read tools never change anything. Write tools ask first (see *Approvals* under [Using the chat dock](#using-the-chat-dock)), and nearly all of them can be undone with Ctrl+Z.
 
-**Tool profiles keep requests small.** Sending every tool description with every message would cost tens of thousands of tokens, so by default (*Settings > Tools > Smart*) the model is offered the core groups plus the groups your project actually uses: tile map tools appear once a scene has a TileMapLayer, debugger tools while the game runs, 3D tools in 3D projects, and so on. Everything else stays one step away: the model calls `find_tools` to search all 235 tools and `call_tool` to run one, with the same approvals and undo. You can set any group to Always or Off, or switch to *All* to offer every tool (useful for MCP clients with large context windows).
+**Tool profiles keep requests small.** Sending every tool description with every message would cost tens of thousands of tokens, so by default (*Settings > Tools > Smart*) the model is offered the core groups plus the groups your project actually uses: tile map tools appear once a scene has a TileMapLayer, debugger tools while the game runs, 3D tools in 3D projects, and so on. Everything else stays one step away: the model calls `find_tools` to search all 237 tools and `call_tool` to run one, with the same approvals and undo. You can set any group to Always or Off, or switch to *All* to offer every tool (useful for MCP clients with large context windows).
 
 **Scenes and nodes**
 
@@ -317,6 +333,7 @@ Dradron has 235 tools. Read tools never change anything. Write tools ask first (
 | `git_commit` | write | Stage and commit |
 | `git_push` | write | Only when *Allow git push* is on in Settings |
 | `fetch_url` | read | Read a web page (public addresses only) |
+| `list_chrome_profiles` / `open_chrome` | read / write | Open Chrome in one of your profiles; only when *Browser control* is on (see [Browser control](#browser-control-chrome)) |
 
 **3D, physics and level building**
 
