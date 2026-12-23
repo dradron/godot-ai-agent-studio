@@ -18,7 +18,7 @@ func get_tools() -> Array:
 			},
 			["class_name"], _get_class_docs),
 		_tool("get_godot_guidelines", ToolBase.KIND_READ,
-			"Godot best practices to follow when building or reorganising: project structure and naming, GDScript code standards, scene composition, performance, UI, signals, data resources, physics, input, saving, 2D, 3D, mobile and multiplayer. Call with the topic(s) relevant to the task.",
+			"Godot best practices to follow when building or reorganising: project structure and naming, GDScript code standards, scene composition, performance, UI, signals, data resources, physics, input, saving, 2D, 3D, mobile and multiplayer; also web pages (three.js, WebGL). Call with the topic(s) relevant to the task.",
 			{"topics": s_arr("Topics, e.g. [\"performance\", \"gdscript\"]. Empty: list the topics.")},
 			[], _get_guidelines),
 		_tool("set_main_scene", ToolBase.KIND_WRITE,
@@ -120,6 +120,8 @@ func _get_guidelines(args: Dictionary) -> Dictionary:
 			key = "gdscript"
 		elif key in ["files", "file_structure", "structure", "folders", "naming"]:
 			key = "project_structure"
+		elif key in ["three.js", "threejs", "three", "webgl", "html", "javascript", "canvas"]:
+			key = "web"
 		if sections.has(key):
 			out.append(str(sections[key]).strip_edges())
 		else:

@@ -65,6 +65,8 @@ func start(port: int, token: String) -> Error:
 		_port = 0
 		status_changed.emit("MCP HTTP: ports %d-%d unavailable" % [port, port + 19])
 		return err
+	if web_key == "":  # kept across restarts, so page URLs given out earlier keep working
+		web_key = Crypto.new().generate_random_bytes(16).hex_encode()
 	status_changed.emit("MCP HTTP on %s" % get_url())
 	return OK
 
@@ -154,6 +156,9 @@ func _handle(c: Dictionary, req: Dictionary) -> void:
 		return
 	if req.path.begins_with("/voice"):
 		_handle_voice(c, req)
+		return
+	if req.path.begins_with("/web/"):
+		_handle_web(c, req)
 		return
 	if req.path != "/mcp":
 		_respond(c, 404, "Not Found", "text/plain", "use /mcp")
@@ -295,6 +300,88 @@ func _handle_voice(c: Dictionary, req: Dictionary) -> void:
 			_respond(c, 404, "Not Found", "text/plain", "")
 
 
+# ---------------------------------------------------------------- project web pages
+# GET /web/<key>/<path> serves res://<path>, so that web pages in the project (three.js,
+# WebGL, Canvas, a Godot web export) load their modules, models and textures over http.
+# The key is random per editor session: other local programs and web pages cannot guess the
+# URL. The Host header must be a loopback name (blocks DNS rebinding), and dot-folders such as
+# .godot and .git are never served. Files that were asked for but missing are remembered for
+# preview_web_page, because the browser does not log a module that failed to load.
+
+const WEB_MIME := {
+	"html": "text/html; charset=utf-8", "htm": "text/html; charset=utf-8",
+	"js": "text/javascript; charset=utf-8", "mjs": "text/javascript; charset=utf-8",
+	"css": "text/css; charset=utf-8", "json": "application/json", "map": "application/json",
+	"txt": "text/plain; charset=utf-8", "xml": "application/xml", "svg": "image/svg+xml",
+	"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif",
+	"webp": "image/webp", "avif": "image/avif", "ico": "image/x-icon", "ktx2": "image/ktx2",
+	"hdr": "application/octet-stream", "exr": "application/octet-stream", "bin": "application/octet-stream",
+	"glb": "model/gltf-binary", "gltf": "model/gltf+json", "obj": "text/plain; charset=utf-8",
+	"fbx": "application/octet-stream", "wasm": "application/wasm", "pck": "application/octet-stream",
+	"mp3": "audio/mpeg", "ogg": "audio/ogg", "wav": "audio/wav", "mp4": "video/mp4", "webm": "video/webm",
+	"ttf": "font/ttf", "otf": "font/otf", "woff": "font/woff", "woff2": "font/woff2",
+}
+const WEB_MAX_MISSING := 50
+
+var web_key := ""
+var web_missing: Array[String] = []
+
+
+## http URL of a project file (res://...), or "" when the server is not running.
+func web_url(res_path: String) -> String:
+	if not is_listening() or web_key == "":
+		return ""
+	var rel := res_path.trim_prefix("res://")
+	var parts: Array[String] = []
+	for seg in rel.split("/"):
+		parts.append(seg.uri_encode())
+	return "http://127.0.0.1:%d/web/%s/%s" % [_port, web_key, "/".join(parts)]
+
+
+## res:// path for a request path under /web/<key>/, or "" when it must not be served.
+static func web_res_path(path: String, key: String) -> String:
+	var prefix := "/web/%s/" % key
+	if key == "" or not path.begins_with(prefix):
+		return ""
+	# uri_decode only knows upper-case escapes (%2E, not %2e).
+	var pieces := path.substr(prefix.length()).split("%")
+	for i in range(1, pieces.size()):
+		pieces[i] = pieces[i].left(2).to_upper() + pieces[i].substr(2)
+	var rel := "%".join(pieces).uri_decode()
+	if rel == "" or rel.ends_with("/"):
+		rel += "index.html"
+	for seg in rel.split("/"):
+		if seg == "" or seg.begins_with(".") or seg.contains("\\") or seg.contains(":"):
+			return ""
+	return "res://" + rel
+
+
+static func loopback_host(host: String) -> bool:
+	var name := host.get_slice(":", 0) if not host.begins_with("[") else host.get_slice("]", 0) + "]"
+	return name in ["127.0.0.1", "localhost", "[::1]"]
+
+
+func _handle_web(c: Dictionary, req: Dictionary) -> void:
+	if not loopback_host(str(req.headers.get("host", ""))):
+		_respond(c, 403, "Forbidden", "text/plain", "host not allowed")
+		return
+	if req.method != "GET" and req.method != "HEAD":
+		_respond(c, 405, "Method Not Allowed", "text/plain", "", ["Allow: GET, HEAD"])
+		return
+	var path := web_res_path(str(req.path), web_key)
+	if path == "":
+		_respond(c, 404, "Not Found", "text/plain", "not found")
+		return
+	if not FileAccess.file_exists(path):
+		if web_missing.size() < WEB_MAX_MISSING and not path in web_missing:
+			web_missing.append(path)
+		_respond(c, 404, "Not Found", "text/plain", "not found: " + path)
+		return
+	var ctype: String = WEB_MIME.get(path.get_extension().to_lower(), "application/octet-stream")
+	var body := FileAccess.get_file_as_bytes(path) if req.method == "GET" else PackedByteArray()
+	_respond_bytes(c, 200, "OK", ctype, body)
+
+
 static func truncate(text: String, limit_bytes: int) -> String:
 	var bytes := text.to_utf8_buffer()
 	if limit_bytes <= 0 or bytes.size() <= limit_bytes:
@@ -307,8 +394,11 @@ static func _ok(id: Variant, result: Variant) -> Dictionary:
 
 
 func _respond(c: Dictionary, code: int, reason: String, ctype: String, body: String, extra: Array = []) -> void:
+	_respond_bytes(c, code, reason, ctype, body.to_utf8_buffer(), extra)
+
+
+func _respond_bytes(c: Dictionary, code: int, reason: String, ctype: String, bytes: PackedByteArray, extra: Array = []) -> void:
 	var peer: StreamPeerTCP = c.peer
-	var bytes := body.to_utf8_buffer()
 	var head := "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\nCache-Control: no-store\r\n" % [code, reason, ctype, bytes.size()]
 	for h in extra:
 		head += str(h) + "\r\n"

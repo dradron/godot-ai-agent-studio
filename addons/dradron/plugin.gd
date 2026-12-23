@@ -23,6 +23,7 @@ const TOOL_GROUPS := [
 	preload("tools/git_tools.gd"),
 	preload("tools/web_tools.gd"),
 	preload("tools/chrome_tools.gd"),
+	preload("tools/web_preview_tools.gd"),
 	preload("tools/node_ops_tools.gd"),
 	preload("tools/scene_ops_tools.gd"),
 	preload("tools/resource_tools.gd"),

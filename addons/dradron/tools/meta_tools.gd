@@ -18,7 +18,7 @@ func is_core() -> bool:
 func get_tools() -> Array:
 	return [
 		_tool("find_tools", ToolBase.KIND_READ,
-			"Find tools that are not listed directly (3D, GridMap, tile maps, animation, UI themes, navigation, particles, audio, physics, debugger, running game, import settings, localization, export, and more). No arguments: list groups. With query or group: matching tools with input schemas; run them with call_tool.",
+			"Find tools that are not listed directly (3D, GridMap, tile maps, animation, UI themes, navigation, particles, audio, physics, debugger, running game, import settings, localization, export, web page preview for three.js/WebGL, and more). No arguments: list groups. With query or group: matching tools with input schemas; run them with call_tool.",
 			{
 				"query": s_str("Words to match against tool names and descriptions, e.g. \"gridmap\" or \"breakpoint\"."),
 				"group": s_str("A group id from the group list."),

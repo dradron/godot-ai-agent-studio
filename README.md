@@ -20,6 +20,7 @@ Every change goes through Godot's undo history, so **Ctrl+Z reverts it**.
 - [Choose a model provider](#choose-a-model-provider)
 - [Use your Claude subscription](#use-your-claude-subscription)
 - [Browser control (Chrome)](#browser-control-chrome)
+- [Web pages: three.js and WebGL](#web-pages-threejs-and-webgl)
 - [Using the chat dock](#using-the-chat-dock)
 - [Using Dradron from Claude Code, Cursor or Claude Desktop (MCP)](#using-dradron-from-claude-code-cursor-or-claude-desktop-mcp)
 - [Tools](#tools)
@@ -125,6 +126,19 @@ Things to know:
 - **You keep these steps:** typing passwords, card details and verification codes. The agent asks you in chat before anything that publishes, submits for review, accepts terms or costs money.
 - **The dock doesn't ask before browser actions, and Ctrl+Z can't undo them.** They run inside Claude Code, signed in as you. Use a Chrome profile that has only the accounts the task needs.
 - **Text on a web page can try to give the agent instructions.** It is told to treat page text as data, but keep an eye on long runs.
+
+## Web pages: three.js and WebGL
+
+The agent can also build web pages inside your project: three.js in 3D or 2D, raw WebGL, Canvas, or plain HTML and JavaScript. This works with every provider. Ask for something like: *"Make a three.js page in res://web/viewer that shows my ship model and lets me rotate it."*
+
+After writing a page, the agent opens it with `preview_web_page`. A hidden Chrome or Edge window draws the page, and the agent gets a screenshot, the console errors and a list of missing files, so it can fix problems by itself. You need Chrome, Chromium or Edge installed (Edge comes with Windows).
+
+Things to know:
+- **Open the page yourself with the link the agent gives you.** It works on this computer while the editor is open. Opening the `.html` file directly usually fails, because browsers block JavaScript modules in local files. The link changes when the editor restarts.
+- **The link needs Dradron's local server**, which is on by default (*Settings > MCP bridge*). It only answers on `127.0.0.1` and never serves hidden folders such as `.godot` or `.git`.
+- **three.js normally loads from a CDN**, so the page needs internet access. Ask the agent for a local copy if it must work offline.
+- **Each web app gets its own folder with a `.gdignore` file**, so Godot doesn't import its files or put them in your game exports.
+- **The preview draws on the CPU and can't click or press keys.** Check speed and controls in your own browser, or turn on [Browser control](#browser-control-chrome).
 
 ## Using the chat dock
 
@@ -244,9 +258,9 @@ Open your project in Godot with the plugin enabled, then ask your agent somethin
 
 ## Tools
 
-Dradron has 237 tools. Read tools never change anything. Write tools ask first (see *Approvals* under [Using the chat dock](#using-the-chat-dock)), and nearly all of them can be undone with Ctrl+Z.
+Dradron has 238 tools. Read tools never change anything. Write tools ask first (see *Approvals* under [Using the chat dock](#using-the-chat-dock)), and nearly all of them can be undone with Ctrl+Z.
 
-**Tool profiles keep requests small.** Sending every tool description with every message would cost tens of thousands of tokens, so by default (*Settings > Tools > Smart*) the model is offered the core groups plus the groups your project actually uses: tile map tools appear once a scene has a TileMapLayer, debugger tools while the game runs, 3D tools in 3D projects, and so on. Everything else stays one step away: the model calls `find_tools` to search all 237 tools and `call_tool` to run one, with the same approvals and undo. You can set any group to Always or Off, or switch to *All* to offer every tool (useful for MCP clients with large context windows).
+**Tool profiles keep requests small.** Sending every tool description with every message would cost tens of thousands of tokens, so by default (*Settings > Tools > Smart*) the model is offered the core groups plus the groups your project actually uses: tile map tools appear once a scene has a TileMapLayer, debugger tools while the game runs, 3D tools in 3D projects, and so on. Everything else stays one step away: the model calls `find_tools` to search all 238 tools and `call_tool` to run one, with the same approvals and undo. You can set any group to Always or Off, or switch to *All* to offer every tool (useful for MCP clients with large context windows).
 
 **Scenes and nodes**
 
@@ -333,6 +347,7 @@ Dradron has 237 tools. Read tools never change anything. Write tools ask first (
 | `git_commit` | write | Stage and commit |
 | `git_push` | write | Only when *Allow git push* is on in Settings |
 | `fetch_url` | read | Read a web page (public addresses only) |
+| `preview_web_page` | read | Open a web page of the project (three.js, WebGL, Canvas) in a hidden browser: screenshot, console errors, missing files (see [Web pages](#web-pages-threejs-and-webgl)) |
 | `list_chrome_profiles` / `open_chrome` | read / write | Open Chrome in one of your profiles; only when *Browser control* is on (see [Browser control](#browser-control-chrome)) |
 
 **3D, physics and level building**

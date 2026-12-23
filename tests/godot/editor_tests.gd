@@ -27,6 +27,7 @@ func run(p: EditorPlugin) -> void:
 	await _test_signals_and_instances()
 	await _test_git()
 	await _test_web()
+	await _test_web_pages()
 	await _test_approval()
 	await _test_logs_and_capture()
 	print("\n=== %d passed, %d failed ===" % [passes, failures.size()])
@@ -472,6 +473,138 @@ func _test_web() -> void:
 	var bad_url: Dictionary = await t("open_chrome", {"url": "file:///C:/secret.txt"})
 	check(not bad_url.ok, "open_chrome refuses non-web URLs", bad_url.get("error"))
 	Settings.set_value("browser_control", false)
+
+
+const THREE_IMPORTS := """<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>"""
+const PAGE := "<!DOCTYPE html><html><head><style>body{margin:0}canvas{display:block}</style>%s</head><body><script type=\"module\" src=\"./main.js\"></script></body></html>"
+
+
+## Pixel of a preview_web_page screenshot at a relative position.
+func _pixel(r: Dictionary, x: float, y: float) -> Color:
+	var img := Image.new()
+	if not r.has("images") or img.load_png_from_buffer(Marshalls.base64_to_raw(r.images[0].data)) != OK:
+		return Color.TRANSPARENT
+	return img.get_pixel(int(img.get_width() * x), int(img.get_height() * y))
+
+
+func _http(url: String, headers: PackedStringArray = []) -> Array:
+	var req := HTTPRequest.new()
+	plugin.add_child(req)
+	req.request(url, headers)
+	var r: Array = await req.request_completed
+	req.queue_free()
+	return r
+
+
+func _test_web_pages() -> void:
+	print("\n-- web pages (three.js, WebGL)")
+	var Web = load("res://addons/dradron/tools/web_preview_tools.gd")
+	var Http = load("res://addons/dradron/bridge/mcp_http_server.gd")
+	check(Http.web_res_path("/web/k/a%20b/x.js", "k") == "res://a b/x.js", "web path is decoded")
+	check(Http.web_res_path("/web/k/a/", "k") == "res://a/index.html", "a folder serves its index.html")
+	for bad: String in ["/web/x/a.js", "/web//a.js", "/web/k/../a.js", "/web/k/%2e%2e/a.js", "/web/k/.godot/x", "/web/k/a%5C..%5Cb", "/web/k/C:/x", "/web/k//etc/x"]:
+		check(Http.web_res_path(bad, "k") == "", "not served: " + bad)
+	check(Http.web_res_path("/web//a.js", "") == "", "nothing is served without a key")
+	check(Http.loopback_host("127.0.0.1:6551") and Http.loopback_host("[::1]:80") and not Http.loopback_host("evil.example:6551"), "only loopback hosts")
+	var parsed: Array = Web.parse_console("[1:2:3/4.5:INFO:CONSOLE:7] \"Uncaught Error: a\nb\", source: http://h/w/main.js?v=1 (7)\n[1:2:WARNING:x.cc] no\n[1:2:INFO:CONSOLE:0] \"GL Driver Message\", source: http://h/w/ (0)\n[1:2:INFO:CONSOLE:1] \"hi\", source: http://h/w/i.html (1)\n[1:2:INFO:CONSOLE:1] \"hi\", source: http://h/w/i.html (1)\n", "http://h/w/", "res://w")
+	check(parsed == ["Uncaught Error: a\nb (res://w/main.js:7)", "hi (res://w/i.html:1) [x2]"], "console log parsed", parsed)
+
+	for topic in ["web", "three.js"]:
+		var g: Dictionary = await t("get_godot_guidelines", {"topics": [topic]})
+		check(g.ok and "OrthographicCamera" in g.result.guidelines, "guidelines for " + topic)
+	check(not (await t("preview_web_page", {"path": "res://project.godot"})).ok, "only .html files are previewed")
+	check(not (await t("preview_web_page", {"path": "res://nope.html"})).ok, "a missing page is reported")
+
+	var dir := "res://web test/app"
+	ok(await t("write_file", {"path": dir + "/.gdignore", "content": ""}), "empty .gdignore written")
+	ok(await t("write_file", {"path": dir + "/index.html", "content": PAGE % ""}), "html written in an ignored folder")
+	ok(await t("write_file", {"path": dir + "/main.js", "content": """
+import './gone.js';"""}), "js written")
+	check(Web.has_web_page("res://", 2), "the tool is listed once the project has a page")
+
+	var server: Node = plugin.mcp_http
+	if not server.is_listening():
+		server.start(16551, "test-token")
+	var url: String = server.web_url(dir + "/main.js")
+	var got: Array = await _http(url)
+	check(got[1] == 200 and "gone.js" in (got[3] as PackedByteArray).get_string_from_utf8(), "project file served over http", got[1])
+	check((await _http(url, ["Host: evil.example"]))[1] == 403, "foreign Host refused")
+	check((await _http(url, ["Origin: https://evil.example"]))[1] == 403, "foreign Origin refused")
+	check((await _http(url.replace(server.web_key, "0123")))[1] == 404, "wrong key refused")
+	var big := PackedByteArray()
+	big.resize(12 * 1024 * 1024)
+	big.fill(7)
+	var f := FileAccess.open(dir + "/big.bin", FileAccess.WRITE)
+	f.store_buffer(big)
+	f.close()
+	var large: Array = await _http(server.web_url(dir + "/big.bin"))
+	check(large[1] == 200 and large[3] == big, "a 12 MB binary file arrives intact")
+
+	if Web.browser_exe() == "":
+		print("  skip  no browser for page previews")
+	else:
+		var page := {"path": dir + "/index.html", "width": 640, "height": 400}
+		var gone: Dictionary = await t("preview_web_page", page)
+		check(gone.ok and gone.result.get("missing_files", []) == [dir + "/gone.js"], "missing module reported", gone)
+
+		await t("write_file", {"path": dir + "/main.js", "content": """
+const c = document.createElement('canvas'); c.width = innerWidth; c.height = innerHeight; document.body.append(c);
+const gl = c.getContext('webgl2');
+const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+const p = gl.createProgram();
+gl.attachShader(p, sh(gl.VERTEX_SHADER, `#version 300 es
+void main() { gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0, 0, 1); }`));
+gl.attachShader(p, sh(gl.FRAGMENT_SHADER, `#version 300 es
+precision highp float; out vec4 o; void main() { o = vec4(0, 1, 0, 1); }`));
+gl.linkProgram(p); gl.useProgram(p); gl.drawArrays(gl.TRIANGLES, 0, 3);
+console.log('size ' + innerWidth + 'x' + innerHeight + ' ' + location.search);
+undefinedFunction();"""})
+		page["query"] = "level=2"
+		var raw: Dictionary = await t("preview_web_page", page)
+		check(raw.ok and _pixel(raw, 0.02, 0.02).is_equal_approx(Color.GREEN) and _pixel(raw, 0.98, 0.98).is_equal_approx(Color.GREEN), "raw WebGL2 fills the screenshot", raw.get("result"))
+		check(raw.ok and "size 640x400 ?level=2" in str(raw.result.console), "page has the requested size and query", raw.get("result"))
+		check(raw.ok and raw.result.errors == 1 and "undefinedFunction is not defined (%s/main.js:" % dir in str(raw.result.console), "uncaught error with file and line", raw.get("result"))
+		page.erase("query")
+
+		await t("write_file", {"path": dir + "/index.html", "content": PAGE % THREE_IMPORTS})
+		var setup := """
+import * as THREE from 'three';
+const r = new THREE.WebGLRenderer({antialias: true}); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement);
+const s = new THREE.Scene(); s.background = new THREE.Color(0x0000ff);
+"""
+		await t("write_file", {"path": dir + "/main.js", "content": setup + """
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+const c = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 100); c.position.z = 3;
+new OrbitControls(c, r.domElement);
+s.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({color: 0xff0000})), new THREE.HemisphereLight(0xffffff, 0xffffff, 3));
+r.setAnimationLoop(() => r.render(s, c)); console.log('ready');"""})
+		var three_d: Dictionary = await t("preview_web_page", page)
+		check(three_d.ok and three_d.result.errors == 0 and "ready" in str(three_d.result.console) and _pixel(three_d, 0.5, 0.5).r > 0.7 and _pixel(three_d, 0.5, 0.5).b < 0.3 and _pixel(three_d, 0.03, 0.95).b > 0.9, "three.js 3D scene with an addon", three_d.get("result"))
+
+		await t("write_file", {"path": dir + "/main.js", "content": setup + """
+const c = new THREE.OrthographicCamera(0, innerWidth, innerHeight, 0, -10, 10);
+const m = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshBasicMaterial({color: 0xffff00}));
+m.position.set(innerWidth / 4, innerHeight / 2, 0); s.add(m);
+r.setAnimationLoop(() => r.render(s, c));"""})
+		var two_d: Dictionary = await t("preview_web_page", page)
+		check(two_d.ok and two_d.result.errors == 0 and _pixel(two_d, 0.25, 0.5).g > 0.9 and _pixel(two_d, 0.75, 0.5).is_equal_approx(Color.BLUE), "three.js 2D scene", two_d.get("result"))
+
+		var port: int = server.get_port()
+		server.stop()
+		var offline: Dictionary = await t("preview_web_page", page)
+		check(offline.ok and not offline.result.has("url") and _pixel(offline, 0.25, 0.5).g > 0.9, "works from disk when the server is off", offline.get("result"))
+		server.start(port, "test-token")
+		var left := Array(DirAccess.get_directories_at(OS.get_cache_dir().path_join("dradron"))).filter(func(d: String) -> bool: return d.begins_with("browser_profile_"))
+		for lf in DirAccess.get_files_at(OS.get_cache_dir().path_join("dradron")):
+			if lf.begins_with("browser_") or lf.begins_with("preview_") or lf.begins_with("probe_"):
+				left.append(lf)
+		check(left.is_empty(), "browser profiles, logs and screenshots are deleted", left)
+	plugin.restart_bridge()
+	for n in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(n))
+	DirAccess.remove_absolute(dir + "/.gdignore")
+	DirAccess.remove_absolute(dir)
+	DirAccess.remove_absolute("res://web test")
 
 
 func _test_approval() -> void:

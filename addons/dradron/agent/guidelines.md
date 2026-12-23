@@ -110,3 +110,17 @@ Multiplayer:
 - Use the high-level API: MultiplayerSpawner and MultiplayerSynchronizer, @rpc functions, authority checks (is_multiplayer_authority()).
 - The server is authoritative for game state; clients send input, not results.
 - Sync only what is needed, at a sensible interval.
+
+# web
+Web pages: three.js, WebGL, Canvas (not Godot scenes):
+- Keep each web app in its own folder (res://web/<name>/index.html + main.js) with an empty .gdignore file in it, so Godot doesn't import its images and models, scan node_modules, or put them in game exports. Without the .gdignore, never run npm install inside the project.
+- Load three.js with an import map and one pinned version for both entries: "three": "https://cdn.jsdelivr.net/npm/three@<version>/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@<version>/examples/jsm/". For offline use or release, keep a local copy of the build and the addons it uses.
+- Use ES modules and relative paths ("./main.js", "./assets/ship.glb"); a path starting with "/" breaks in the preview and on most hosts.
+- 3D: PerspectiveCamera, WebGLRenderer({antialias: true}), setPixelRatio(Math.min(devicePixelRatio, 2)), an ambient or hemisphere light plus a directional light, GLTFLoader for .glb models. Colour textures need colorSpace = SRGBColorSpace.
+- 2D: OrthographicCamera sized in world units or pixels, planes or Sprites with MeshBasicMaterial/SpriteMaterial (no lights), z or renderOrder for layers, transparent: true for PNGs, NearestFilter for pixel art. A small 2D page may not need three.js: use Canvas 2D.
+- Raw WebGL: getContext("webgl2"), "#version 300 es" as the first characters of both shaders, and log getShaderInfoLog/getProgramInfoLog when compiling fails.
+- Animate with renderer.setAnimationLoop and delta time (cap it at about 0.1 s); update camera and renderer size on resize; use Pointer Events so mouse and touch both work; start audio after the first tap or click.
+- Performance: InstancedMesh for many copies, share geometries and materials, dispose() what you remove, don't create objects every frame, few shadow lights.
+- Call preview_web_page after each step and fix every uncaught error and missing file. It draws WebGL on the CPU, so don't judge the frame rate from it. It can't click or press keys: support a query such as ?level=2 to preview other states, or use the Claude in Chrome tools when browser control is on.
+- Give the user the url from preview_web_page. It works on this computer while the editor is open; opening the .html file directly doesn't work with modules.
+- To show the page inside a Godot game, open it with OS.shell_open(); Godot has no built-in web view.
