@@ -185,6 +185,13 @@ func _test_conversions() -> void:
 	check("fable" in Settings.MODEL_PRESETS.claude_code and Settings.model_version("fable").begins_with("claude-fable-"), "Claude Code picker offers fable", Settings.model_version("fable"))
 	check("claude-fable-5-2" in Settings.MODEL_PRESETS.anthropic, "API key picker offers Claude Fable 5.2")
 	check(plugin.dock.pretty_model(Settings.model_version("fable")).begins_with("Claude Fable 5"), "Fable gets a readable name", plugin.dock.pretty_model(Settings.model_version("fable")))
+	# Opus 5.6 and Sonnet 5.6 are offered in both pickers and get the refusal fallback.
+	for m in ["claude-opus-5-6", "claude-sonnet-5-6"]:
+		check(m in Settings.MODEL_PRESETS.claude_code and m in Settings.MODEL_PRESETS.anthropic, "both pickers offer " + m)
+		cfg.model = m
+		var b56: Dictionary = Anthropic.new(cfg).build_body("sys", history, [])
+		check(b56.get("fallbacks") == "default" and not b56.has("thinking") and not b56.has("temperature"), m + " body: fallbacks, no thinking/temperature", b56.keys())
+	check(plugin.dock.pretty_model(Settings.model_version("claude-opus-5-6")) == "Claude Opus 5.6", "Opus 5.6 gets a readable name")
 
 
 func _test_markdown() -> void:

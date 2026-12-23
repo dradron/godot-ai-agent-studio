@@ -2,19 +2,19 @@
 extends "provider_base.gd"
 ## Anthropic Messages API (raw HTTP + SSE; there is no official GDScript SDK).
 ##
-## Notes for current Claude models (claude-sonnet-5-5 / claude-opus-5-5 / claude-fable-5-2 /
-## claude-haiku-5-5):
+## Notes for current Claude models (claude-sonnet-5-5 / claude-sonnet-5-6 / claude-opus-5-5 /
+## claude-opus-5-6 / claude-fable-5-2 / claude-haiku-5-5):
 ## - Thinking is adaptive by default; `thinking` is omitted. Depth is set with output_config.effort.
 ## - Sampling parameters (temperature, top_p) are rejected, so they are never sent.
 ## - Thinking blocks are kept in history and sent back unchanged (the history is append-only).
 ## - Tools set eager_input_streaming, so tool input JSON is validated here before running.
-## - Refusals arrive as stop_reason "refusal". On the official API, Opus 5.5, Sonnet 5.5 and
-##   Fable 5.2 requests opt into server-side fallbacks ("fallbacks": "default").
+## - Refusals arrive as stop_reason "refusal". On the official API, Opus 5.6 / 5.5, Sonnet 5.6 /
+##   5.5 and Fable 5.2 requests opt into server-side fallbacks ("fallbacks": "default").
 
 const API_VERSION := "2023-06-01"
 const OFFICIAL_HOST := "api.anthropic.com"
 const FALLBACK_BETA := "server-side-fallback-2026-07-01"
-const FALLBACK_MODELS := ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2"]
+const FALLBACK_MODELS := ["claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-fable-5-2"]
 
 
 func id() -> String:

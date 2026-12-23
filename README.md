@@ -73,7 +73,7 @@ Click the gear button in the dock to open the settings.
 | Provider | What to set |
 |---|---|
 | **Claude subscription** (default) | Click **Sign in with Claude**. See [below](#use-your-claude-subscription). |
-| **Anthropic API key** | API key. The default model is `claude-sonnet-5-5`; the dropdown also offers `claude-opus-5-5`, `claude-fable-5-2` (Anthropic's most capable model, priced above Opus) and `claude-haiku-5-5`. **Effort** controls how much the model thinks before answering. |
+| **Anthropic API key** | API key. The default model is `claude-sonnet-5-5`; the dropdown also offers `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-opus-5-5`, `claude-fable-5-2` (Anthropic's most capable model, priced above Opus) and `claude-haiku-5-5`. **Effort** controls how much the model thinks before answering. |
 | **OpenAI-compatible** | Base URL (`https://api.openai.com/v1`, `https://openrouter.ai/api/v1`, `http://localhost:1234/v1` for LM Studio, …), an API key if the server needs one, and a model. Click **Fetch models** to list what the server offers. |
 | **Ollama** | Base URL (default `http://localhost:11434`) and a model that supports tool calling. Click **Fetch models** to list the installed ones. |
 
@@ -97,7 +97,7 @@ Expect local models to handle small, clear tasks ("add a player with arrow-key m
 
 Notes on Claude:
 - Current Claude models choose for themselves how much to think. Dradron sets the depth with *Effort* and never sends `temperature`, because these models reject it.
-- On the official API, Opus 5.5, Sonnet 5.5 and Fable 5.2 requests opt into Anthropic's server-side refusal fallback. A declined request is retried on Anthropic's recommended fallback model. You can turn this off in Settings.
+- On the official API, Opus 5.6 and 5.5, Sonnet 5.6 and 5.5, and Fable 5.2 requests opt into Anthropic's server-side refusal fallback. A declined request is retried on Anthropic's recommended fallback model. You can turn this off in Settings.
 
 ## Use your Claude subscription
 
@@ -105,7 +105,7 @@ If you have a Claude Pro or Max plan, you can use it in the dock instead of an A
 
 1. Install **Claude Code**, Anthropic's official CLI, once: `npm install -g @anthropic-ai/claude-code`. The settings dialog links to the other install options.
 2. Open Dradron settings, choose **Claude subscription**, and click **Sign in with Claude**. Your browser opens Claude's sign-in page; approve it, and the dialog shows your account and plan.
-3. Pick a model (`sonnet`, `opus`, `haiku` or a full model id) and chat.
+3. Pick a model and chat. `sonnet`, `opus`, `fable` and `haiku` are Claude Code's names for the current version of each model; the list also offers Opus 5.6 and Sonnet 5.6 by their full ids, and **Custom model…** takes any other model id.
 
 How it works: Dradron runs Claude Code in the background, with its own built-in tools turned off and only Dradron's tools connected. The connection uses the plugin's built-in MCP endpoint on `127.0.0.1`. Usage comes out of your plan, and the dock footer shows how much of your five-hour and weekly limits you've used. Tool calls still go through the dock's approvals and the editor's undo history. Stopping and continuing a chat resumes the same Claude Code session.
 
